@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="bg"><head><meta charset="utf-8">
+<title>Настройка на пиано</title>
+<meta name="claude:search" content="Инструмент за настройване на акустично пиано през микрофона на телефона. Измерва обертоновете и нехармоничността на всеки клавиш, изчислява индивидуална крива и показва стробоскоп, спектър и отклонение в центове. Има режим за паднало пиано, проверка на биения и демо. Piano tuner, electronic tuning device. Тъмен орех, слонова кост и месинг.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Old+Standard+TT:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#351a10;--deep:#26110a;--rim:#6b4029;--ink:#fbf3e2;--dim:#d9bfa4;--ivory:#f6ecd6;--ebony:#1b1310;--brass:#e2b45a;--felt:#c8323a;--ok:#0d7a5f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Old Standard TT",Georgia,serif;font-weight:700;line-height:1.1;margin:0}
+h2{font-size:28px;margin:0 0 10px}p{margin:0 0 12px;max-width:66ch}
+button,select,input{font:inherit;color:inherit}
+button{min-height:46px;border:1px solid var(--rim);background:var(--deep);border-radius:8px;padding:8px 14px;font-weight:500;cursor:pointer}
+button.main{background:var(--brass);border-color:var(--brass);color:var(--ebony);font-weight:600}
+button:disabled{opacity:.45}
+:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+.w{max-width:860px;margin:auto;padding-inline:16px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-block:12px}
+h1{font-size:24px}
+#src button{white-space:nowrap}
+nav{background:var(--deep);position:sticky;top:0;z-index:5}
+nav div{display:grid;grid-template-columns:repeat(5,auto)}
+nav button{border:0;border-radius:0;background:none;padding:8px 2px;font-size:15px;color:var(--dim);border-bottom:3px solid transparent}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--brass)}
+</style>
+<header class="w"><h1>Настройка на пиано</h1><div id="src"><button id="stop" hidden>Спри</button></div></header>
+<nav><div class="w" role="tablist" id="tabs">
+<button role="tab" data-t="survey">Преглед</button><button role="tab" data-t="tune">Настрой</button><button role="tab" data-t="curve">Крива</button><button role="tab" data-t="piano">Пиано</button><button role="tab" data-t="help">Помощ</button></div></nav>
+
+<style>
+#start{padding-block:20px 4px}#start div{display:flex;flex-wrap:wrap;gap:10px}
+#err{color:#ffd0c8;margin-top:12px}
+#demo{background:var(--deep);padding:12px 0}#demo .w{display:grid;gap:8px}
+#demo label{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center}
+input[type=range]{width:100%;height:44px;accent-color:var(--brass);margin:0}
+.panel{background:var(--ivory);color:var(--ebony);border-radius:14px;margin-top:16px;overflow:hidden;box-shadow:0 0 0 5px var(--deep),0 0 0 6px var(--rim)}
+.head{display:grid;grid-template-columns:1fr auto;align-items:end;padding:12px 16px 4px}
+#note{font:700 76px/0.95 "Old Standard TT",Georgia,serif}#note small{font-size:22px;font-weight:400;margin-left:8px}
+#dev{font-size:42px;font-weight:600;line-height:1;text-align:right;font-variant-numeric:tabular-nums}
+#word{text-align:right;font-weight:500;min-height:24px}
+.panel canvas{display:block;width:100%}
+#zoom{height:112px}#strobe{height:132px}
+.foot{display:flex;flex-wrap:wrap;gap:2px 18px;padding:10px 16px 12px;font-size:14px;font-variant-numeric:tabular-nums}
+.panel.good{background:#d9ecd9}.panel.stop{background:#f3c1b8}
+#lev{display:grid;grid-template-columns:auto 1fr 7.5em;gap:10px;align-items:center;font-size:14px;margin-top:16px;color:var(--dim)}#lev i{height:10px;background:var(--deep);border-radius:5px;overflow:hidden}#lev b{display:block;height:100%;background:var(--brass);transform-origin:left;transform:scaleX(0)}
+#msg{min-height:52px;margin:14px 0 8px;font-size:17px;max-width:none}
+.ctl{display:grid;grid-template-columns:52px 1fr 1fr 52px;gap:8px}
+#keys{overflow-x:auto;margin-top:14px;background:var(--deep);padding:10px 0;-webkit-overflow-scrolling:touch}
+#keys svg{display:block}
+#keys g{cursor:pointer}
+#prog{color:var(--dim);font-size:14px;margin:8px 0 0}
+</style>
+<section id="start"><div class="w"><button class="main" id="mic">Включи микрофона</button><button id="recb">Зареди запис</button><button id="try">Демо</button><input type="file" id="rec" accept="audio/*,video/*" hidden></div><p id="rech" class="w" style="margin-block:12px 0;max-width:860px;color:var(--dim);font-size:15px"></p><p class="w" id="err" hidden role="alert"></p></section>
+<section id="demo" hidden><div class="w"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="main" id="hit">Удари клавиша</button><span style="color:var(--dim);font-size:14px;flex:1 1 180px">Демо с измислено пиано. Нищо не се записва. Ако не го чуваш, изключи беззвучния режим.</span></div><label for="lever">Ключ <input type="range" id="lever" min="-60" max="60" step="0.1" value="0"></label></div></section>
+
+<main id="tuner"><div class="w">
+<div class="panel" id="panel"><div class="head"><div id="note">A4<small>ла</small></div><div><div id="dev">–</div><div id="word">чакам тон</div></div></div>
+<canvas id="zoom" role="img" aria-label="Спектър около целта, от -50 до +50 цента"></canvas><canvas id="strobe" role="img" aria-label="Стробоскоп: наляво е ниско, надясно е високо, спрял е точно"></canvas>
+<div class="foot"><span id="fT"></span><span id="fN"></span><span id="fB"></span></div></div>
+<div id="lev" hidden><span>Микрофон</span><i><b></b></i><span id="levt"></span></div><p id="msg" aria-live="polite"></p>
+<div class="ctl"><button id="prev" aria-label="Предишен клавиш">‹</button><button id="auto" aria-pressed="true">Авто: да</button><button id="ref">Чуй целта</button><button id="next" aria-label="Следващ клавиш">›</button></div>
+<p id="prog"></p></div>
+<div id="keys" aria-label="Клавиатура"></div>
+<style>#ear{padding-block:18px 28px}#ear div.r{display:grid;grid-template-columns:1fr auto auto;gap:14px;padding:9px 0;border-bottom:1px solid var(--rim);font-variant-numeric:tabular-nums}#ear .r span:nth-child(2){color:var(--dim)}</style>
+<div class="w" id="ear"><h2>Провери на ухо</h2><p>Толкова бавно трябва да бие всеки интервал с този клавиш, когато и двата са настроени.</p><div id="beats"></div></div></main>
+
+<style>.pg{padding-block:22px 40px}#plot{width:100%;height:300px;display:block;background:var(--deep);border-radius:10px}#sum{display:flex;flex-wrap:wrap;gap:10px 32px;margin:14px 0}#sum b{display:block;font:700 34px/1.1 "Old Standard TT",serif}
+form{display:grid;gap:18px;max-width:560px}form label{display:grid;gap:6px;font-weight:500}form small{color:var(--dim);font-weight:400;font-size:14px}select,input[type=number],textarea{background:var(--deep);border:1px solid var(--rim);border-radius:8px;min-height:46px;padding:8px 12px;width:100%;font-size:16px;color:inherit}
+label.ck{grid-template-columns:28px 1fr;align-items:center}.ck input{width:24px;height:24px;accent-color:var(--brass)}.ck small{grid-column:2}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+#help ol,#help ul{padding-left:22px;max-width:66ch}#help li{margin-bottom:8px}#help h2{margin-top:28px}#help h2:first-child{margin-top:0}.warn{background:var(--felt);padding:18px 0}.warn *{color:#fff}</style>
+<section id="curve" class="pg w" hidden><h2 id="ctitle">Крива на пианото</h2><p id="advice"></p><svg id="plot" role="img" aria-label="Крива на настройване по клавиши"></svg><div id="sum"></div></section>
+
+<section id="piano" class="pg w" hidden><h2>Пиано</h2><form id="form">
+<label>Височина на A4, Hz<input type="number" id="a4" min="380" max="450" step="0.1" inputmode="decimal"><small id="a4h"></small></label>
+<div class="btns" id="pitches"></div>
+<label>Характер на настройката<select id="style"><option value="balanced">Балансиран</option><option value="octaves">Чисти октави</option><option value="twelfths">Чисти дуодецими</option></select><small>Кои интервали да бият най-малко. Балансираният става за почти всичко.</small></label>
+<label>Допълнително разтягане<input type="range" id="stretch" min="-1" max="1" step="0.1"><small id="stretchv"></small></label>
+<label>Темперация<select id="temper"><option value="equal">Равномерна</option><option value="vallotti">Валоти</option><option value="werckmeister">Веркмайстер III</option></select></label>
+<label class="ck"><input type="checkbox" id="over"><span>Първо минаване за паднало пиано</span><small>Целта се качва малко над крайния тон, защото струните ще паднат, докато опъваш останалите. Нужен е преглед. Включването нулира готовите клавиши. После изключи и мини още веднъж.</small></label>
+<label>Сила на издърпването<input type="range" id="power" min="0.4" max="1.6" step="0.1"><small id="powerv"></small></label>
+<label>Калибриране на микрофона, центове<input type="number" id="cal" step="0.1" min="-20" max="20" inputmode="decimal"><small>Остави 0, освен ако сравняваш с точен източник.</small></label>
+<label>Прехвърляне<textarea id="io" rows="3" placeholder="Копирай данните оттук или постави запазени"></textarea></label></form>
+<div class="btns" style="margin-top:12px"><button id="exp">Копирай данните</button><button id="imp">Зареди поставеното</button><button id="clrt">Нулирай настроените</button><button id="clr">Изтрий целия преглед</button></div><p id="iomsg" aria-live="polite" style="margin-top:12px"></p></section>
+
+<section id="help" hidden><div class="warn"><div class="w"><h2>Спри, ако</h2><ul style="margin:0"><li>тонът не се променя, докато въртиш: ключът е на щифт на друга струна</li><li>видиш пукнатина в чугунената рамка или в дървото около щифтовете</li><li>щифтът се върти леко и струната пада веднага: щифтът е хлабав и трябва майстор</li><li>струна пука или скърца, или вече се е скъсала една: свали височината на A4</li></ul></div></div><div class="w pg">
+<h2>Без жив микрофон</h2><p>„Зареди запис“ приема видео от камерата или файл от „Диктофон“. За прегледа стига един общ запис. При настройването правиш кратък запис след всяко въртене, затова е по-бавно: за цяло пиано ползвай живия микрофон в Safari или на лаптоп.</p><h2>Редът</h2><ol><li><b>Подготовка.</b> Свали горния панел. Пъхни филцовата лента между струните в средата, така че да звучи само средната от всеки три. Телефонът стои на 20 до 40 см от струните, без калъф върху микрофона.</li><li><b>Преглед.</b> Свириш клавишите, които екранът показва: силно, по един, и ги държиш, докато се отчетат.</li><li><b>Крива.</b> Виж колко е паднало пианото и избери височина на A4.</li><li><b>Първо минаване</b> с издърпване, ако е паднало с повече от около 10 цента.</li><li><b>Фино минаване</b> с изключено издърпване, най-добре след ден или повече.</li></ol>
+<h2>Една нота</h2><ol><li>Заглуши страничните струни и удари клавиша.</li><li>Първо свали тона съвсем малко, за да се отлепи струната, после качи.</li><li>Грубо гледай спектъра: върхът отива към средната линия. Фино гледай стробоскопа: квадратите тръгват наляво при ниско, надясно при високо и спират при точно.</li><li>Мини 1 до 2 цента нагоре и отпусни обратно. Удари няколко пъти силно и виж дали тонът стои.</li><li>Освободи една странична струна и я изравни на ухо с готовата, докато биенето изчезне. После другата.</li></ol>
+<h2>Как смята</h2><p>За всеки клавиш се търсят до 16 обертона. От местата им излизат основният тон и нехармоничността B по закона fₙ = n·F·√(1+B·n²), като сгрешените върхове отпадат. Неизмерените клавиши се попълват по модел, поправен с твоите данни.</p><p>Кривата се смята наведнъж за 88 клавиша: избира се разтягане, при което съвпадащите обертонове в октави (2:1 до 10:5), дуодецими, квинти, кварти, двойни и тройни октави се разминават най-малко.</p><p>Трите ленти на стробоскопа са трите най-силни обертона, всеки със собствена цел. При издърпване се добавят 10% от падането в баса, 30% в средата и до 36% горе, с таван 8 цента в баса и 20 нагоре.</p></div></section>
+
+<script>/* Изчислителна част: спектър, обертонове, нехармоничност, крива на настройване.
+   Клавишите са 0..87 (0 = A0, 48 = A4). Центовете са спрямо равномерна темперация при избраната A4. */
+const DSP = (() => {
+  const N = 65536, KEYS = 88, A4 = 48;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const cents = (a, b) => 1200 * Math.log2(a / b);
+  const etFreq = (k, a4) => a4 * 2 ** ((k - A4) / 12);
+  const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : NaN; };
+
+  // --- FFT (radix 2, на място) ---
+  const cosT = new Float64Array(N / 2), sinT = new Float64Array(N / 2), rev = new Uint32Array(N);
+  for (let i = 0; i < N / 2; i++) { cosT[i] = Math.cos(2 * Math.PI * i / N); sinT[i] = -Math.sin(2 * Math.PI * i / N); }
+  for (let i = 0, bits = Math.log2(N); i < N; i++) { let r = 0; for (let b = 0; b < bits; b++) if (i >> b & 1) r |= 1 << (bits - 1 - b); rev[i] = r >>> 0; }
+  const re = new Float64Array(N), im = new Float64Array(N), mag = new Float32Array(N / 2);
+  function spectrum(x) {
+    const L = Math.min(x.length, N);
+    re.fill(0); im.fill(0);
+    for (let i = 0; i < L; i++) re[rev[i]] = x[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / L));
+    for (let s = 2; s <= N; s <<= 1) {
+      const h = s >> 1, st = N / s;
+      for (let i = 0; i < N; i += s) for (let j = 0, t = 0; j < h; j++, t += st) {
+        const a = i + j, b = a + h, wr = cosT[t], wi = sinT[t];
+        const xr = re[b] * wr - im[b] * wi, xi = re[b] * wi + im[b] * wr;
+        re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+      }
+    }
+    for (let i = 0; i < N / 2; i++) mag[i] = Math.hypot(re[i], im[i]) / L;
+    return mag;
+  }
+
+  // --- Модел на нехармоничността B по клавиатурата (две експоненти: бас и дискант) ---
+  const priorB = k => { const m = k + 21; return Math.exp(0.0926 * m - 13.64) + Math.exp(-0.0847 * m - 5.82); };
+  /* measured: {k: B}. Измерените стойности коригират модела локално. */
+  function modelB(measured) {
+    const pts = Object.entries(measured).map(([k, b]) => [+k, Math.log(b / priorB(+k))]);
+    return Array.from({ length: KEYS }, (_, k) => {
+      let w = 0.02, s = 0;
+      for (const [j, r] of pts) { const g = (j === k ? 6 : 1) * Math.exp(-(((j - k) / 3.5) ** 2) / 2) + 0.01 * Math.exp(-Math.abs(j - k) / 12); w += g; s += g * r; }
+      return priorB(k) * Math.exp(s / w);
+    });
+  }
+
+  const maxPartial = k => k < 28 ? 16 : k < 40 ? 12 : k < 52 ? 8 : k < 64 ? 5 : k < 76 ? 3 : 2;
+  const windowSec = k => k < 28 ? 1.2 : k < 52 ? 0.8 : k < 70 ? 0.5 : 0.35;
+  const LOW = 55, HIGH = 11000;               // обхват, в който вярваме на микрофона
+
+  function localFloor(m, i, half) {
+    const v = []; const a = Math.max(2, i - half), b = Math.min(m.length - 1, i + half), st = Math.max(1, ((b - a) / 60) | 0);
+    for (let j = a; j <= b; j += st) v.push(m[j]);
+    return median(v) + 1e-9;
+  }
+
+  /* Грубо търсене: измества гребена от обертонове и търси най-доброто съвпадение. */
+  function coarse(m, sr, L, k, f1c, B, range, nLimit) {
+    const hz = sr / N, wide = Math.max(1, Math.round(0.7 * N / L));
+    const nm = Math.min(maxPartial(k), nLimit || 99), rows = [];
+    for (let n = 1; n <= nm; n++) {
+      const f = f1c * n; if (f < LOW || f > HIGH) continue;
+      rows.push([n, localFloor(m, Math.round(f / hz), Math.round(0.6 * f1c / hz))]);
+    }
+    let best = { score: -1 };
+    const step = clamp(1.2 * sr / L / (f1c * Math.max(1, nm / 2)) * 1731 / 2, 1, 6);
+    for (const bf of nm > 3 ? [0.4, 0.7, 1, 1.5, 2.4] : [1]) {
+      const b = B * bf;
+      for (let c = -range; c <= range; c += step) {
+        const F = f1c * 2 ** (c / 1200) / Math.sqrt(1 + b);
+        let s = 0, w = 0;
+        for (const [n, fl] of rows) {
+          const i = Math.round(F * n * Math.sqrt(1 + b * n * n) / hz); if (i + wide >= m.length) continue;
+          let p = m[i]; if (m[i - 1] > p) p = m[i - 1]; if (m[i + 1] > p) p = m[i + 1];
+          const wn = 1 / Math.sqrt(n);
+          s += wn * Math.log(1 + p / fl); w += wn;
+        }
+        s /= w || 1; s *= 1 - 0.0004 * Math.abs(c);
+        if (s > best.score) best = { score: s, F, B: b, c };
+      }
+    }
+    return best;
+  }
+
+  function peakNear(m, sr, L, f, halfHz, floorHalf) {
+    const hz = sr / N, a = Math.max(2, Math.floor((f - halfHz) / hz)), b = Math.min(m.length - 3, Math.ceil((f + halfHz) / hz));
+    let p = -1, v = 0;
+    for (let i = a; i <= b; i++) if (m[i] > v && m[i] >= m[i - 1] && m[i] >= m[i + 1]) { v = m[i]; p = i; }
+    if (p < 0) return null;
+    const l = Math.log(m[p - 1] + 1e-12), c = Math.log(m[p] + 1e-12), r = Math.log(m[p + 1] + 1e-12);
+    const d = (l - r) / (2 * (l - 2 * c + r) || 1);
+    return { f: (p + clamp(d, -0.6, 0.6)) * hz, a: v, snr: v / localFloor(m, p, floorHalf) };
+  }
+
+  /* Прав модел: (f_n/n)^2 = F^2 (1 + B n^2). Претеглени най-малки квадрати с отхвърляне на грешните върхове. */
+  function fit(ps, Bg) {
+    let use = ps.slice(), F, B = Bg, fitted = false;
+    for (let it = 0; it < 8; it++) {
+      const spread = use.length ? use[use.length - 1].n / use[0].n : 0;
+      fitted = use.length >= 3 || (use.length === 2 && spread >= 2);
+      if (fitted) {
+        let S = 0, X = 0, Y = 0, XX = 0, XY = 0;
+        for (const p of use) { const w = Math.sqrt(p.a) * p.n * p.n, x = p.n * p.n, y = (p.f / p.n) ** 2; S += w; X += w * x; Y += w * y; XX += w * x * x; XY += w * x * y; }
+        const sl = (S * XY - X * Y) / (S * XX - X * X), ic = (Y - sl * X) / S;
+        B = sl / ic; F = Math.sqrt(ic);
+        if (!(B > Bg / 6 && B < Bg * 6)) { fitted = false; B = Bg; }
+      }
+      if (!fitted) { let s = 0, w = 0; for (const p of use) { const g = Math.sqrt(p.a) * p.n; s += g * p.f / (p.n * Math.sqrt(1 + B * p.n * p.n)); w += g; } F = s / w; }
+      let worst = 0, wi = -1, rs = 0;
+      use.forEach((p, i) => { const e = Math.abs(cents(p.f, F * p.n * Math.sqrt(1 + B * p.n * p.n))); rs += e * e; if (e > worst) { worst = e; wi = i; } });
+      const rms = Math.sqrt(rs / use.length);
+      if (worst < 3.5 || use.length <= 3) return { F, B, fitted: fitted && worst < 12, rms, use };
+      use.splice(wi, 1);
+    }
+    return { F, B, fitted: false, rms: 99, use };
+  }
+
+  /* x: проба от удара насам. guess: очаквани центове спрямо РТ. Връща f1, B и обертоновете. */
+  function analyse(x, sr, k, a4, guess, Bg, range = 60) {
+    const L = Math.min(x.length, N), m = spectrum(x), f1c = etFreq(k, a4) * 2 ** (guess / 1200);
+    const c = coarse(m, sr, L, k, f1c, Bg, range);
+    if (c.score < 0) return null;
+    let F = c.F, B = c.B, ps = [], r = null;
+    const f1 = f1c, half = Math.round(0.6 * f1 / (sr / N)), res = 2.2 * sr / L;
+    for (let n = 1; n <= maxPartial(k); n++) {
+      const f = F * n * Math.sqrt(1 + B * n * n);
+      if (f < LOW || f > Math.min(HIGH, sr * 0.45)) continue;
+      const p = peakNear(m, sr, L, f, clamp(f * 0.012, res, 0.35 * f1), half);
+      if (!p || p.snr < 9) continue;
+      ps.push({ n, ...p });
+      if (ps.length >= 4) { const t = fit(ps, Bg); if (t.fitted) { F = t.F; B = t.B; } }
+    }
+    if (!ps.length) return null;
+    const top = Math.max(...ps.map(p => p.a));
+    ps = ps.filter(p => p.a > top * 0.002);
+    r = fit(ps, Bg);
+    const want = maxPartial(k) > 5 ? 4 : maxPartial(k) > 2 ? 2 : 1;
+    return { f1: r.F * Math.sqrt(1 + r.B), F: r.F, B: r.B, fitted: r.fitted, rms: r.rms, partials: r.use, ok: r.use.length >= want && r.rms < 5 };
+  }
+
+  /* Кой клавиш е ударен: сравнява съседите на текущия. expect(k) дава очаквания тон в центове. */
+  function detect(x, sr, cur, a4, expect, Bs, span = 4) {
+    const L = Math.min(x.length, N), m = spectrum(x); let best = { s: -1, k: cur }, own = 0;
+    for (let k = Math.max(0, cur - span); k <= Math.min(KEYS - 1, cur + span); k++) {
+      const s = coarse(m, sr, L, k, etFreq(k, a4) * 2 ** (expect(k) / 1200), Bs[k], 48, 7).score * (k === cur ? 1.06 : 1);
+      if (k === cur) own = s;
+      if (s > best.s) best = { s, k };
+    }
+    return best.s > 1.6 ? best.k : cur;
+  }
+
+  // --- Крива на настройване ---
+  // отместване на n-ия обертон спрямо чистото кратно, в центове
+  const inh = (B, n) => 600 * Math.log2((1 + B * n * n) / (1 + B));
+  const bass = k => clamp((34 - k) / 24, 0, 1), treb = k => clamp((k - 34) / 30, 0, 1), mid = k => 1 - Math.max(bass(k), treb(k));
+  // [полутонове, обертон на долната, обертон на горната, тегло]
+  const COMMON = [
+    [7, 3, 2, k => 0.15], [5, 4, 3, k => 0.1 * (1 - treb(k))],
+    [24, 4, 1, k => 0.45], [24, 8, 2, k => 0.15 * bass(k)], [36, 8, 1, k => 0.12], [31, 6, 1, k => 0.12], [17, 8, 3, k => 0.1 * bass(k)]];
+  const OCT = [
+    [12, 2, 1, k => 0.2 + treb(k)], [12, 4, 2, k => 0.25 + 0.9 * mid(k) + 0.2 * treb(k)],
+    [12, 6, 3, k => 0.15 * (1 - treb(k)) + 1.2 * bass(k)], [12, 8, 4, k => 0.4 * bass(k)], [12, 10, 5, k => 0.2 * bass(k)]];
+  const TWELFTH = [[19, 3, 1, k => 1], [19, 6, 2, k => 0.5 * bass(k)], [19, 9, 3, k => 0.15 * bass(k)]];
+  const scale = (a, g) => a.map(([d, x, y, w]) => [d, x, y, k => g * w(k)]);
+  const STYLES = {
+    balanced: [...COMMON, ...OCT, ...scale(TWELFTH, 0.8)],
+    octaves: [...scale(COMMON, 0.15), ...scale(OCT, 2), ...scale(TWELFTH, 0.05)],
+    twelfths: [...scale(COMMON, 0.3), ...scale(OCT, 0.15), ...scale(TWELFTH, 4)]
+  };
+  const TEMPER = { equal: Array(12).fill(0), // от A нагоре
+    vallotti: [0, 5.9, -3.9, 5.9, 0, 2, 3.9, -2, 7.8, -2, 3.9, 2],
+    werckmeister: [0, 7.8, 3.9, 11.7, 2, 3.9, 5.9, 2, 9.8, 0, 7.8, 3.9] };
+
+  /* Минимизира едновременно претегленото разминаване на съвпадащите обертонове във всички интервали.
+     Задачата е линейна, затова решението е точно (Холецки, 88 неизвестни). A4 е закотвена на 0. */
+  function curve(Bs, style = 'balanced', stretch = 0, temper = 'equal') {
+    const n = KEYS, M = Array.from({ length: n }, () => new Float64Array(n)), v = new Float64Array(n);
+    const add = (idx, co, t, w) => { idx.forEach((i, p) => { v[i] += w * co[p] * t; idx.forEach((j, q) => { M[i][j] += w * co[p] * co[q]; }); }); };
+    for (const [d, a, b, wf] of STYLES[style] || STYLES.balanced) for (let k = 0; k + d < n; k++) {
+      const w = wf(k); if (w <= 0) continue;
+      // x[k+d] - x[k] = t дава съвпадение на обертон a на долната с обертон b на горната
+      add([k + d, k], [1, -1], 1200 * Math.log2(a / b) - 100 * d + inh(Bs[k], a) - inh(Bs[k + d], b), w);
+    }
+    for (let k = 1; k < n - 1; k++) add([k - 1, k, k + 1], [1, -2, 1], 0, 2.5);
+    add([A4], [1], 0, 1e6);
+    for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) { let s = M[i][j]; for (let q = 0; q < j; q++) s -= M[i][q] * M[j][q]; M[i][j] = i === j ? Math.sqrt(s) : s / M[j][j]; }
+    const x = new Float64Array(n);
+    for (let i = 0; i < n; i++) { let s = v[i]; for (let q = 0; q < i; q++) s -= M[i][q] * x[q]; x[i] = s / M[i][i]; }
+    for (let i = n - 1; i >= 0; i--) { let s = x[i]; for (let q = i + 1; q < n; q++) s -= M[q][i] * x[q]; x[i] = s / M[i][i]; }
+    return Array.from(x, (c, k) => c - x[A4] + stretch * 8 * Math.sign(k - A4) * ((k - A4) / 40) ** 2 + (TEMPER[temper] || TEMPER.equal)[k % 12]);
+  }
+
+  // честота на обертон n при дадена f1
+  const partial = (f1, B, n) => f1 * n * Math.sqrt((1 + B * n * n) / (1 + B));
+  // биения в секунда между два клавиша
+  const beatRate = (fLow, bLow, a, fHigh, bHigh, b) => partial(fHigh, bHigh, b) - partial(fLow, bLow, a);
+
+  // --- Издърпване над целта при паднало пиано: 10 / 30 / 36 % по регистри, с таван ---
+  const pullPct = k => k < 28 ? 0.10 : k < 50 ? 0.10 + 0.20 * Math.min(1, (k - 27) / 4) : 0.30 + 0.06 * Math.min(1, (k - 49) / 12);
+  const pullCap = k => k < 28 ? 8 : 20;
+  const overpull = (k, raise, power = 1) => clamp(raise * pullPct(k) * power, -pullCap(k), pullCap(k));
+
+  // --- Една теснолентова нишка: биения и увеличен спектър около даден обертон ---
+  function baseband(x, sr, f, rate) {
+    const M = Math.max(1, Math.round(sr / rate)), n = Math.floor(x.length / M), I = new Float64Array(n), Q = new Float64Array(n);
+    const w = 2 * Math.PI * f / sr, cr = Math.cos(w), ci = -Math.sin(w); let r = 1, q = 0;
+    for (let j = 0, t = 0; j < n; j++) {
+      let a = 0, b = 0;
+      for (let i = 0; i < M; i++, t++) { a += x[t] * r; b += x[t] * q; const nr = r * cr - q * ci; q = r * ci + q * cr; r = nr; }
+      I[j] = a / M; Q[j] = b / M; const g = Math.hypot(r, q); r /= g; q /= g;
+    }
+    return { I, Q, rate: sr / M };
+  }
+  function zoom(x, sr, f, span = 50, pts = 121) {
+    const half = f * (2 ** (span / 1200) - 1), bb = baseband(x, sr, f, Math.max(80, half * 8)), n = bb.I.length, out = new Float32Array(pts);
+    for (let p = 0; p < pts; p++) {
+      const df = f * (2 ** ((-span + 2 * span * p / (pts - 1)) / 1200) - 1), w = -2 * Math.PI * df / bb.rate, cr = Math.cos(w), ci = Math.sin(w);
+      let r = 1, q = 0, a = 0, b = 0;
+      for (let i = 0; i < n; i++) { const h = 0.5 - 0.5 * Math.cos(2 * Math.PI * (i + 0.5) / n), u = bb.I[i] * h, v = bb.Q[i] * h; a += u * r - v * q; b += u * q + v * r; const nr = r * cr - q * ci; q = r * ci + q * cr; r = nr; }
+      out[p] = Math.hypot(a, b) / n;
+    }
+    return out;
+  }
+  /* Биене между струните на един клавиш: периодична промяна на силата на обертона. */
+  function beats(x, sr, f, f1) {
+    if (x.length < sr * 1.2) return null;
+    const bb = baseband(x, sr, f, clamp(f1 / 2, 25, 60)), n = bb.I.length, y = new Float64Array(n);
+    for (let i = 0; i < n; i++) y[i] = 20 * Math.log10(Math.hypot(bb.I[i], bb.Q[i]) + 1e-9);
+    // маха се естественото затихване (квадратична крива)
+    const S = [0, 0, 0, 0, 0], T = [0, 0, 0];
+    for (let i = 0; i < n; i++) { const t = i / n * 2 - 1; for (let p = 0; p < 5; p++) S[p] += t ** p; for (let p = 0; p < 3; p++) T[p] += y[i] * t ** p; }
+    const A = [[S[0], S[1], S[2], T[0]], [S[1], S[2], S[3], T[1]], [S[2], S[3], S[4], T[2]]];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) if (j !== i) { const g = A[j][i] / A[i][i]; for (let c = i; c < 4; c++) A[j][c] -= g * A[i][c]; }
+    const c = [0, 1, 2].map(i => A[i][3] / A[i][i]);
+    for (let i = 0; i < n; i++) { const t = i / n * 2 - 1; y[i] -= c[0] + c[1] * t + c[2] * t * t; }
+    const dur = n / bb.rate; let bf = 0, ba = 0;
+    for (let h = Math.max(0.7, 1.4 / dur); h <= 10; h += 0.05) {
+      let a = 0, b = 0; for (let i = 0; i < n; i++) { const w = 2 * Math.PI * h * i / bb.rate, z = 1 - Math.cos(2 * Math.PI * (i + 0.5) / n); a += y[i] * z * Math.cos(w); b += y[i] * z * Math.sin(w); }
+      const g = 2 * Math.hypot(a, b) / n; if (g > ba) { ba = g; bf = h; }
+    }
+    return { rate: bf, depth: ba };
+  }
+
+  /* Синтетична струна за демото и за проверките. detune: центове за всяка струна от хора. */
+  class Voice {
+    constructor(sr, f1, B, k, detune = [0], gain = 0.25) {
+      this.sr = sr; this.t = 0; this.o = [];
+      const T = 7 * 2 ** (-k / 20) + 0.25;
+      for (const d of detune) for (let n = 1; n <= 20; n++) {
+        const f = partial(f1, B, n) * 2 ** (d / 1200); if (f > 12000) break;
+        const a = gain / detune.length * n ** -0.7 * (0.55 + 0.45 * Math.abs(Math.sin(n * 2.3 + k))) * f * f / (f * f + 14400);
+        this.o.push({ w: 2 * Math.PI * f / sr, p: Math.random() * 0.6, a, g: Math.exp(-1 / (sr * T / (1 + 0.12 * n))) });
+      }
+    }
+    bend(c) { const r = 2 ** (c / 1200); for (const o of this.o) o.w *= r; }
+    add(out) {
+      for (const o of this.o) { let { p, a } = o; for (let i = 0; i < out.length; i++) { const e = Math.min(1, (this.t + i) / 200); out[i] += a * e * Math.sin(p); p += o.w; a *= o.g; } o.p = p % (2 * Math.PI); o.a = a; }
+      this.t += out.length;
+    }
+  }
+
+  return { N, KEYS, A4, clamp, cents, etFreq, median, priorB, modelB, maxPartial, windowSec, analyse, detect, curve, partial, beatRate, overpull, pullPct, zoom, beats, Voice, STYLES, inh };
+})();
+if (typeof module !== 'undefined') module.exports = DSP;
+</script>
+<script>window.TAP_URL=URL.createObjectURL(new Blob(["class Tap extends AudioWorkletProcessor {\n  constructor() { super(); this.b = new Float32Array(1024); this.n = 0; }\n  process(inputs) {\n    const c = inputs[0][0];\n    if (c) for (let i = 0; i < c.length; i++) { this.b[this.n++] = c[i]; if (this.n === 1024) { this.port.postMessage(this.b.slice()); this.n = 0; } }\n    return true;\n  }\n}\nregisterProcessor('tap', Tap);\n"],{type:"text/javascript"}))</script>
+<script>{
+const $=i=>document.getElementById(i),D=DSP,KEY='piano-tuner-v1',S0={a4:440,style:'balanced',stretch:0,temper:'equal',over:false,power:1,cal:0,notes:{},t:0};
+let S={...S0},real=null,db=null,saveT;
+const NM=['A','A♯','B','C','C♯','D','D♯','E','F','F♯','G','G♯'],BG=['ла','ла диез','си','до','до диез','ре','ре диез','ми','фа','фа диез','сол','сол диез'];
+const name=k=>NM[k%12]+Math.floor((k+9)/12),black=k=>[1,4,6,9,11].includes(k%12);
+const SURVEY=[...Array(88).keys()].filter(k=>[3,7,10].includes(k%12)||k===0||k===48);
+const fmt=(v,d=1)=>(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(d);
+let tab='tune',cur=48,demo=null,auto=true,Bs=[],X=[],trend=()=>0;
+
+// ---------- запазване ----------
+const clean=o=>{const s={...S0};if(!o||typeof o!=='object')return s;for(const k of['a4','stretch','power','cal','t'])if(Number.isFinite(+o[k]))s[k]=+o[k];s.a4=D.clamp(s.a4,380,450);s.over=!!o.over;if(D.STYLES[o.style])s.style=o.style;if(['equal','vallotti','werckmeister'].includes(o.temper))s.temper=o.temper;s.notes={};for(const[k,n]of Object.entries(o.notes||{}))if(+k>=0&&+k<88&&n){const r={};for(const p of['f0','B','f'])if(Number.isFinite(n[p])&&n[p]>0)r[p]=n[p];s.notes[k]=r}return s};
+function save(){if(demo)return;S.t=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}clearTimeout(saveT);saveT=setTimeout(()=>{db&&db.doc('piano/main').set(JSON.parse(JSON.stringify(demo?real:S))).catch(()=>{})},1500)}
+try{S=clean(JSON.parse(localStorage.getItem(KEY)))}catch{}
+(async()=>{try{const d=await window.claude?.use?.('db');if(!d)return;const s=await d.doc('piano/main').get();const o=s.exists&&clean(s.data());if(o&&o.t>(demo?real:S).t){if(demo)real=o;else{S=o;refresh()}}if(o||!s.metadata?.fromCache)db=d}catch{}})();
+
+// ---------- модел ----------
+const raw=(f,k)=>D.cents(f,D.etFreq(k,S.a4));
+function compute(){
+  const m={};for(const k in S.notes)if(S.notes[k].B)m[k]=S.notes[k].B;
+  Bs=D.modelB(m);X=D.curve(Bs,S.style,S.stretch,S.temper);
+  const p=Object.entries(S.notes).filter(([,n])=>n.f0).map(([k,n])=>[+k,raw(n.f0,+k)-X[k]]);
+  trend=k=>{if(!p.length)return 0;let w=0,s=0;for(const[j,d]of p){const g=Math.exp(-(((j-k)/3)**2)/2)+1e-4*Math.exp(-Math.abs(j-k)/8);w+=g;s+=g*d}return s/w};
+}
+const hasScan=()=>Object.values(S.notes).some(n=>n.f0);
+const extra=k=>S.over&&hasScan()?D.overpull(k,-trend(k),S.power):0;
+const target=k=>X[k]+(tab==='tune'?extra(k):0);
+const tgtF=k=>D.etFreq(k,S.a4)*2**(target(k)/1200);
+const expect=k=>S.notes[k]?.f?raw(S.notes[k].f,k):X[k]+trend(k);
+
+// ---------- звук ----------
+const RN=1<<18,ring=new Float32Array(RN);let sr=48000,total=0,ctx=null,stream=null,node=null,running=false,onset=-1,lastOnset=-1e9,floorR=1e-3,env=[],active=false,mute=0;
+function block(x){
+  let e=0;for(let i=0;i<x.length;i++){ring[(total+i)&(RN-1)]=x[i];e+=x[i]*x[i]}total+=x.length;
+  if(performance.now()<mute){active=false;env=[];return}
+  const r=Math.sqrt(e/x.length);floorR=r<floorR?floorR*.9+r*.1:floorR*1.0008+1e-9;
+  const n=Math.max(3,Math.round(sr*.15/x.length)),base=env.length?Math.min(...env.slice(-n)):r;env.push(r);if(env.length>n)env.shift();
+  if(r>base*1.8&&r>floorR*3&&r>1.2e-4&&total-lastOnset>sr*.3){onset=lastOnset=total-x.length;strike()}
+  active=onset>=0&&r>floorR*1.8&&r>5e-5;
+}
+const tail=L=>{L=Math.min(L|0,total,RN);const o=new Float32Array(L),s=total-L;for(let i=0;i<L;i++)o[i]=ring[(s+i)&(RN-1)];return o};
+const AC=window.AudioContext||window.webkitAudioContext,later=(p,ms)=>Promise.race([Promise.resolve(p).catch(e=>{throw e}),new Promise(z=>setTimeout(z,ms,'timeout'))]),sleep=ms=>new Promise(z=>setTimeout(z,ms));
+const session=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch{}};
+const RAW={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
+let got=0,peak=0,level=0,method='',srcN=null,sink=null,poll=0,busy=false,diag='';
+function feed(x){let p=0;for(let i=0;i<x.length;i++){const a=Math.abs(x[i]);if(a>p)p=a}got+=x.length;if(p>peak)peak=p;level=Math.max(p,level*.85);block(x)}
+function unhook(){clearInterval(poll);try{srcN&&srcN.disconnect();node&&node.disconnect()}catch{}if(node){if(node.port)node.port.onmessage=null;node.onaudioprocess=null}node=null}
+// три начина за четене на микрофона: ако единият мълчи на този телефон, се пробва следващият
+async function hook(m){
+  unhook();method=m;got=0;peak=0;
+  if(m==='worklet'){if(!ctx.audioWorklet)return false;if(await later(ctx.audioWorklet.addModule(window.TAP_URL||'worklet.js'),1500)==='timeout')return false;node=new AudioWorkletNode(ctx,'tap');node.port.onmessage=e=>feed(e.data)}
+  else if(m==='script'){node=ctx.createScriptProcessor(2048,1,1);node.onaudioprocess=e=>feed(new Float32Array(e.inputBuffer.getChannelData(0)))}
+  else{node=ctx.createAnalyser();node.fftSize=32768;const b=new Float32Array(32768);let t=ctx.currentTime;poll=setInterval(()=>{const n=Math.min(32768,Math.round((ctx.currentTime-t)*sr));if(n<512)return;t=ctx.currentTime;node.getFloatTimeDomainData(b);feed(b.slice(32768-n))},25)}
+  srcN.connect(node);node.connect(sink);
+  for(let i=0;i<12;i++){await sleep(100);if(got>sr*.15&&peak>0)return true}
+  return false;
+}
+async function open(c){
+  stream=await navigator.mediaDevices.getUserMedia({audio:c});
+  await later(ctx.resume(),700);
+  if(ctx.state!=='running'){ctx.close().catch(()=>{});ctx=new AC();await later(ctx.resume(),700)}
+  sr=ctx.sampleRate;total=0;onset=-1;lastOnset=-1e9;floorR=1e-3;env=[];
+  srcN=ctx.createMediaStreamSource(stream);sink=ctx.createGain();sink.gain.value=0;sink.connect(ctx.destination);
+  for(const m of['worklet','script','analyser']){try{if(await hook(m))return true}catch(e){diag+=m+':'+(e.name||e)+' '}}
+  return false;
+}
+const inApp=/iPhone|iPad/.test(navigator.userAgent)&&!/Safari\//.test(navigator.userAgent);
+function fail(t){$('err').hidden=false;$('err').textContent=t+' ['+[diag.trim(),method,ctx&&ctx.state,ctx&&ctx.sampleRate].filter(Boolean).join(', ')+']'}
+async function mic(){
+  if(busy)return;busy=true;$('err').hidden=true;$('mic').textContent='Включвам…';diag='';method='';
+  try{
+    if(!navigator.mediaDevices?.getUserMedia)throw{name:'NoMediaDevices'};
+    session('play-and-record');ctx=new AC();ctx.resume().catch(()=>{});
+    try{sessionStorage.setItem('mic-asked','1')}catch{}
+    let ok=await open(RAW);
+    if(!ok){unhook();stream.getTracks().forEach(t=>t.stop());ok=await open(true)}
+    if(!ok){const tr=stream.getAudioTracks()[0];diag+=tr?(tr.muted?'muted ':'')+tr.readyState:'no track';fail('Микрофонът е разрешен, но от него идва пълна тишина. Затвори други приложения, които го ползват (разговор, диктофон), и презареди страницата.');shut();return}
+    try{sessionStorage.removeItem('mic-asked')}catch{}
+    running=true;state();stream.getAudioTracks()[0].onended=stop;
+    try{navigator.wakeLock?.request('screen').catch(()=>{})}catch{}
+  }catch(e){
+    diag+=e.name||String(e);
+    fail(e.name==='NotFoundError'?'Не намирам микрофон на това устройство.':e.name==='NotAllowedError'||e.name==='NoMediaDevices'?(inApp?'Приложението Claude не дава микрофона на страници, дори да е разрешен в настройките на айфона. Ползвай „Зареди запис“.':'Браузърът отказа микрофона. Ако току-що го разреши, натисни бутона още веднъж. Ако пак отказва: в Safari натисни иконата вляво от адреса, „Настройки за уебсайта“, „Микрофон“, „Позволи“, и презареди.'):'Микрофонът не тръгна. Презареди страницата и пробвай пак.');shut();
+  }finally{busy=false;$('mic').textContent='Включи микрофона'}
+}
+function shut(){unhook();stream?.getTracks().forEach(t=>t.stop());ctx?.close().catch(()=>{});ctx=stream=srcN=null;session('auto')}
+function stop(){shut();level=0;quiet();if(demo){clearInterval(demo.iv);demo=null;S=real;real=null}running=false;onset=-1;live=null;state();refresh()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&running&&ctx){ctx.resume();navigator.wakeLock?.request('screen').catch(()=>{})}});
+
+// ---------- демо ----------
+function startDemo(){
+  speaker();
+  real=S;S={...clean({}),a4:440};sr=48000;total=0;onset=lastOnset=-1e9;mute=0;floorR=1e-3;env=[];
+  const B=[],c=[];for(let k=0;k<88;k++){B[k]=D.priorB(k)*Math.exp(.3*Math.sin(k/8)+.1*Math.sin(k*2.7));c[k]=0}
+  const x=D.curve(B);for(let k=0;k<88;k++)c[k]=x[k]-19-7*Math.sin(k/13)+3*Math.sin(k*5.1);
+  for(const k of SURVEY)S.notes[k]={f0:D.etFreq(k,440)*2**(c[k]/1200),B:B[k]};
+  for(let k=0;k<48;k++){c[k]=x[k]+.4*Math.sin(k*3);S.notes[k]={...S.notes[k],f:D.etFreq(k,440)*2**(c[k]/1200)}}
+  demo={B,c,v:[],last:performance.now(),iv:setInterval(()=>{const n=performance.now(),m=Math.min(9600,Math.round((n-demo.last)*48));if(m<256)return;demo.last=n;const o=new Float32Array(m);for(const v of demo.v)v.add(o);demo.v=demo.v.filter(v=>v.t<sr*9);for(let i=0;i<m;i++)o[i]+=(Math.random()-.5)*8e-4;block(o)},30)};
+  running=true;cur=48;setTab('tune');state();refresh();setTimeout(hit,300);
+}
+let out=null,snd=null;
+const speaker=()=>{if(ctx)return ctx;if(!out||out.state==='closed'){session('playback');out=new AC()}out.resume().catch(()=>{});return out};
+const quiet=()=>{try{snd&&snd.stop()}catch{}snd=null};
+function play(f1,B,k,sec){const c=speaker(),b=c.createBuffer(1,Math.round(c.sampleRate*sec),c.sampleRate),d=b.getChannelData(0);new D.Voice(c.sampleRate,f1,B,k,[0],.6).add(d);let p=0;for(const v of d)p=Math.max(p,Math.abs(v));for(let i=0,n=d.length;i<n;i++)d[i]*=.7/p*Math.min(1,(n-i)/4000);quiet();snd=c.createBufferSource();snd.buffer=b;snd.connect(c.destination);snd.start();snd.c0=null;return snd}
+function hit(){if(!demo)return;play(D.etFreq(cur,440)*2**(demo.c[cur]/1200),demo.B[cur],cur,5).c0=demo.c[cur];demo.v=[];env=[0];demo.v=[new D.Voice(sr,D.etFreq(cur,440)*2**(demo.c[cur]/1200),demo.B[cur],cur)]}
+const lever=()=>{if(!demo)return;const n=X[cur]+ +$('lever').value;demo.v.forEach(v=>v.bend(n-demo.c[cur]));if(snd&&snd.c0!=null)snd.playbackRate.value=2**((n-snd.c0)/1200);demo.c[cur]=n};
+const setLever=()=>{if(demo)$('lever').value=demo.c[cur]-X[cur]};
+
+// ---------- измерване ----------
+let fromFile=false,odd={},live=null,hist=[],done=false,shot=false,detected=false,wait=false,nextA=0,zm=null,bt=null,strobeP=[],rowsN=[1,2,3],msgHold=0;
+function strike(){fromFile=false;hist=[];shot=false;detected=false;done=false;live=null;zm=null;bt=null;wait=false}
+const tol=k=>(S.over&&tab==='tune'?3:k<15?2:k>75?2.5:1);
+function measure(){
+  if(!active||wait||onset<0)return;
+  const age=(total-onset)/sr-.07;if(age<(cur<28?.4:.22))return;
+  if(tab==='tune'&&auto&&!detected){detected=true;const k=D.detect(tail(Math.min(age,.5)*sr),sr,cur,S.a4,expect,Bs);if(k!==cur){setKey(k,true);return}}
+  const W=D.windowSec(cur),x=tail(Math.min(age,W)*sr),wide=tab==='survey'?150:80;
+  const r=D.analyse(x,sr,cur,S.a4,tab==='survey'?(hasScan()?X[cur]+trend(cur):0):hist.length?hist[hist.length-1]+target(cur):expect(cur),Bs[cur],wide);
+  if(!r||!r.ok){if(age>W&&!live)say('Не чувам ясно. Удари по-силно или приближи телефона.');return}
+  r.f1*=2**(S.cal/1200);
+  if(tab==='survey'){
+    if(age>=W&&!shot){shot=true;
+      const dv=raw(r.f1,cur)-X[cur],off=hasScan()?Math.abs(dv-trend(cur)):Math.abs(dv);
+      if(off>(hasScan()?55:80)&&!(odd.k===cur&&Math.abs(odd.d-dv)<8)){odd={k:cur,d:dv};live={...r,d:dv};wait=true;say('Това звучи далеч от '+name(cur)+'. Провери клавиша и удари пак. Ако е същият, ще го запиша.');msgHold=performance.now()+6000;return}
+      odd={};S.notes[cur]={...S.notes[cur],f0:r.f1,...(r.fitted?{B:r.B}:{})};delete S.notes[cur].f;save();compute();live={...r,d:raw(r.f1,cur)-X[cur]};wait=true;
+      const left=SURVEY.filter(k=>!S.notes[k]?.f0),nx=left.find(k=>k>cur)??left[0];
+      say(nx===undefined?'Прегледът е готов. Виж „Крива“.':name(cur)+' е записан. Следва '+name(nx)+'.');msgHold=performance.now()+2500;
+      if(nx!==undefined)setTimeout(()=>{if(tab==='survey')setKey(nx,true)},900);keyState()}
+    else if(!shot)live={...r,d:raw(r.f1,cur)-X[cur]};
+    return;
+  }
+  // първи удар на неизмерен клавиш: записва B веднъж и преизчислява кривата, преди да си почнал да въртиш
+  if(age>=W*.8&&!S.notes[cur]?.B&&r.fitted){S.notes[cur]={...S.notes[cur],B:r.B};save();compute();hist=[]}
+  const d=raw(r.f1,cur)-target(cur);hist.push(d);if(hist.length>12)hist.shift();
+  const m=D.median(hist.slice(-3));live={...r,d:m};
+  const lp=[...r.partials].sort((a,b)=>b.a-a.a).slice(0,3).map(p=>p.n).sort((a,b)=>a-b);if(hist.length<3||lp.length>rowsN.length){if(String(lp)!==String(rowsN)){rowsN=lp;strobeP=[]}}
+  if(!done&&hist.length>=9&&hist.slice(-9).every(v=>Math.abs(v)<=tol(cur))){done=true;S.notes[cur]={...S.notes[cur],f:r.f1};save();keyState()}
+  const p=zoomN(),f=D.partial(tgtF(cur),Bs[cur],p),span=tail(Math.min(age,2.8)*sr);
+  zm=D.zoom(tail(Math.min(age,1.4)*sr),sr,f);if(age>1.5)bt=D.beats(span,sr,D.partial(r.f1,Bs[cur],p),r.f1);
+}
+const zoomN=()=>{const p=live?.partials;if(!p)return 1;return p.reduce((a,b)=>b.a>a.a?b:a).n};
+
+// ---------- от запис ----------
+function recHint(){put('rech',tab==='survey'?'Запис: снимай видео или направи запис в „Диктофон“. Започни от '+name(cur)+' и удряй нагоре '+SURVEY.filter(k=>k>=cur).slice(0,5).map(name).join(', ')+' и така нататък, силно, по 3 секунди на клавиш, с кратка тишина между тях.':'Запис: удари '+name(cur)+' силно и го задръж 3 секунди. Зареди файла и ще видиш колко остава.')}
+function onsets(x,sr){
+  const H=1024,e=[];for(let i=0;i+H<=x.length;i+=H){let s=0;for(let j=0;j<H;j++)s+=x[i+j]**2;e.push(Math.sqrt(s/H))}
+  const so=[...e].sort((a,b)=>a-b),q=so[(so.length*.03)|0]||0,top=so[(so.length*.98)|0]||0,n=Math.round(sr*.15/H),o=[];
+  for(let i=1;i<e.length;i++){const b=Math.min(...e.slice(Math.max(0,i-n),i));if(e[i]>b*1.8&&e[i]>q*3&&e[i]>top*.04&&(!o.length||(i*H-o[o.length-1])>sr*.5))o.push((i-1)*H)}
+  return o;
+}
+async function loadRec(file){
+  if(!file)return;const hold=t=>{say(t);msgHold=performance.now()+9e5};hold('Чета записа…');await sleep(30);
+  let x,rate=48000;
+  try{
+    if(file.size>4e8)throw 0;
+    const O=window.OfflineAudioContext||window.webkitOfflineAudioContext,c=new O(1,1,rate),a=await file.arrayBuffer();
+    const b=await new Promise((ok,no)=>{const p=c.decodeAudioData(a,ok,no);p&&p.catch&&p.catch(no)});rate=b.sampleRate;x=b.getChannelData(0);
+  }catch{return hold('Този файл не се отваря като звук. Направи записа в „Диктофон“, запази го във „Файлове“ и зареди него.')}
+  const on=onsets(x,rate);if(!on.length)return hold('Не намирам удар в записа. Удари по-силно и приближи телефона.');
+  const cut=(i,k)=>x.subarray(on[i]+Math.round(rate*.07),Math.min(x.length,on[i]+Math.round(rate*(.07+D.windowSec(k))),(on[i+1]??1e12)-1024));
+  const test=(i,k,g,w)=>{const z=cut(i,k);if(z.length<rate*.2)return null;const r=D.analyse(z,rate,k,S.a4,g,Bs[k],w);if(!r||!r.ok)return null;r.f1*=2**(S.cal/1200);r.d=raw(r.f1,k)-X[k];r.e=r.partials.reduce((a,p)=>a+Math.sqrt(p.a),0);return r};
+  if(tab!=='survey'){
+    const i=on.length-1;let k=cur;if(auto){k=D.detect(cut(i,cur).slice(0,rate*.5|0),rate,cur,S.a4,expect,Bs);if(k!==cur)setKey(k)}
+    const r=test(i,k,expect(k),100);if(!r)return hold('Чувам удар, но не разпознавам '+name(k)+'. Провери кой клавиш е избран.');
+    if(!S.notes[k]?.B&&r.fitted){S.notes[k]={...S.notes[k],B:r.B};compute()}
+    const d=raw(r.f1,k)-target(k);live={...r,d};fromFile=true;const p=zoomN();zm=D.zoom(x.subarray(on[i]+Math.round(rate*.07),Math.min(x.length,on[i]+Math.round(rate*1.4))),rate,D.partial(tgtF(k),Bs[k],p));
+    done=Math.abs(d)<=tol(k);if(done)S.notes[k]={...S.notes[k],f:r.f1};save();keyState();
+    return hold(done?name(k)+' е точно.':name(k)+' е '+Math.abs(d).toFixed(1)+' цента '+(d<0?'ниско. Качи малко и запиши пак.':'високо. Отпусни малко и запиши пак.'));
+  }
+  // преглед: ударите вървят по списъка; повторен клавиш се обновява, пропуснат се прескача
+  let q=Math.max(0,SURVEY.indexOf(cur)),n=0,miss=0;const got=new Set();
+  for(let i=0;i<on.length&&q<=SURVEY.length;i++){
+    hold('Меря удар '+(i+1)+' от '+on.length+'…');await sleep(0);let best=null;
+    for(const j of[q,q-1,q+1]){const k=SURVEY[j];if(k===undefined||(j===q-1&&!got.has(k)))continue;const known=hasScan(),t=known?trend(k):0,r=test(i,k,X[k]+t,known?60:130);if(!r||Math.abs(r.d-t)>(known?55:110))continue;const e=r.e*(j===q?1.15:1);if(!best||e>best.e)best={...r,e,j,k}}
+    if(!best){miss++;continue}
+    S.notes[best.k]={f0:best.f1,...(best.fitted?{B:best.B}:{})};if(!got.has(best.k))n++;got.add(best.k);q=best.j+1;compute();
+  }
+  save();const left=SURVEY.filter(k=>!S.notes[k]?.f0);setKey(left[0]??cur);keyState();
+  hold('Отчетох '+n+' клавиша'+(miss?', а '+miss+' удара не разпознах':'')+'. '+(left.length?'Остават: '+left.map(name).join(', ')+'.':'Прегледът е готов. Виж „Крива“.'));
+}
+$('recb').onclick=()=>$('rec').click();
+$('rec').onchange=async e=>{const f=e.target.files[0];try{await loadRec(f)}catch(x){say('Записът не се обработи: '+(x.message||x));msgHold=performance.now()+9e5}e.target.value=''};
+
+// ---------- рисуване ----------
+const say=t=>{if($('msg').textContent!==t)$('msg').textContent=t};
+const put=(i,t)=>{if($(i).textContent!==t)$(i).textContent=t};
+function canvas(c){const r=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h);return[g,w,h]}
+function drawZoom(){
+  const[g,w,h]=canvas($('zoom')),px=c=>w/2+c/50*(w/2-14),t=tab==='survey'?null:tol(cur);
+  g.fillStyle='#1b131014';g.fillRect(0,0,w,h);if(t){g.fillStyle='#0d7a5f40';g.fillRect(px(-t),0,px(t)-px(-t),h-20)}
+  g.font='13px "Golos Text",sans-serif';g.textAlign='center';
+  for(let c=-50;c<=50;c+=10){g.fillStyle=c?'#1b131055':'#1b1310';g.fillRect(px(c)-(c?.5:1),c?h-28:0,c?1:2,c?8:h-20);if(c%20===0&&Math.abs(c)<50){g.fillStyle='#1b1310';g.fillText(c?fmt(c,0):'0',px(c),h-5)}}
+  if(zm&&(active||fromFile)){const M=Math.max(...zm);g.beginPath();g.moveTo(px(-50),h-20);zm.forEach((v,i)=>g.lineTo(px(-50+i*100/(zm.length-1)),h-20-(h-34)*Math.sqrt(v/M)));g.lineTo(px(50),h-20);g.fillStyle='#8a4b2b99';g.fill()}
+  if(live){const x=px(D.clamp(live.d,-50,50));g.fillStyle='#c8323a';g.beginPath();g.moveTo(x,h-20);g.lineTo(x-8,4);g.lineTo(x+8,4);g.fill()}
+}
+function drawStrobe(){
+  const[g,w,h]=canvas($('strobe')),n=rowsN.length,rh=h/n,f1=tgtF(cur),calc=tab!=='survey'&&active&&!wait&&total-onset>sr*.12;
+  rowsN.forEach((p,i)=>{
+    const f=D.partial(f1,Bs[cur],p)/2**(S.cal/1200),st=strobeP[i]||(strobeP[i]={ph:null,pos:0,f:0,o:0});
+    if(st.f!==f){st.f=f;st.ph=null}
+    if(calc){
+      const L=Math.min(Math.round(sr*Math.max(.05,4/f1)),total-onset),s=total-L,W=2*Math.PI*f/sr,cr=Math.cos(W),ci=-Math.sin(W);
+      const a0=-2*Math.PI*((s*f/sr)%1);let r=Math.cos(a0),q=Math.sin(a0),A=0,B=0;
+      for(let j=0;j<L;j++){const v=ring[(s+j)&(RN-1)]*(.5-.5*Math.cos(2*Math.PI*j/L));A+=v*r;B+=v*q;const t=r*cr-q*ci;q=r*ci+q*cr;r=t}
+      const ph=Math.atan2(B,A);if(st.ph!==null){let d=ph-st.ph;const pr=live?2*Math.PI*f*(2**(live.d/1200)-1)*(total-st.at)/sr:0;d-=2*Math.PI*Math.round((d-pr)/(2*Math.PI));st.pos+=d/(2*Math.PI)*Math.min(1,900/f)}st.ph=ph;st.at=total;st.o=1;
+    }else{st.ph=null;st.o=Math.max(.16,st.o*.94)}
+    const N=w<500?6:9,per=w/N,off=((st.pos%1)+1)%1*per;g.globalAlpha=st.o;g.fillStyle=done?'#0d7a5f':'#1b1310';
+    for(let x=off-per;x<w;x+=per)g.fillRect(x,i*rh+(i?2:0),per/2,rh-(i?2:0));
+    g.globalAlpha=1;g.font='600 13px "Golos Text",sans-serif';const t='×'+p;g.fillStyle='#f6ecd6';g.fillRect(6,i*rh+8,30,20);g.fillStyle='#1b1310';g.textAlign='center';g.fillText(t,21,i*rh+23);
+  });
+}
+function text(){
+  const d=live?.d,ab=Math.abs(d),sv=tab==='survey',P=$('panel');
+  put('dev',live?(ab<.05?'0.0':fmt(d)):'–');put('word',!live?(running?'чакам тон':'спряно'):sv?'центове':ab<=tol(cur)?'точно':d<0?'ниско':'високо');
+  const hot=live&&!sv&&d>25;P.classList.toggle('stop',!!hot);P.classList.toggle('good',!!live&&!sv&&ab<=tol(cur));
+  const f=tgtF(cur);if(!demo&&running){const q=level>0?D.clamp((20*Math.log10(level)+75)/75,0,1):0;$('lev').querySelector('b').style.transform='scaleX('+q+')';put('levt',q<.02?'тишина':active?'чувам тон':'слушам')}put('fT','Цел '+f.toFixed(2)+' Hz'+(tab==='tune'&&extra(cur)?', с издърпване '+fmt(extra(cur)):''));put('fN',live?'Сега '+live.f1.toFixed(2)+' Hz':'');put('fB','B '+(Bs[cur]*1e4).toFixed(2)+'·10⁻⁴'+(S.notes[cur]?.B?'':' (по модел)'));
+  if(performance.now()<msgHold)return;
+  if(!running)return say(hasScan()?'Включи микрофона, за да продължиш оттам, докъдето стигна.':'Включи микрофона и започни с прегледа. Може и първо да разгледаш с демото.');
+  if(sv)return say(active&&!wait?'Дръж клавиша…':S.notes[cur]?.f0?'Измерен. Удари пак, ако искаш да го повториш.':'Удари '+name(cur)+' ('+BG[cur%12]+') силно и го задръж.');
+  if(hot)return say('Спри! Струната е '+d.toFixed(0)+' цента над целта. Отпусни я.');
+  if(live&&d<-65)return say('Много ниско. Провери дали си на '+name(cur)+' и дали ключът е на неговата струна.');
+  if(live&&bt&&bt.depth>2.5&&bt.rate<9)return say('Чува се биене, около '+bt.rate.toFixed(1)+' пъти в секунда. Ако звучи повече от една струна, изравни ги.');
+  if(done)return say(name(cur)+' е готов. Удари силно още няколко пъти и виж дали стои.');
+  if(live)return say(ab<=tol(cur)?'Задръж така…':d<0?'Качвай бавно.':'Отпускай бавно.');
+  say('Удари '+name(cur)+' ('+BG[cur%12]+').'+(hasScan()?'':' Без преглед целта е по общ модел.'));
+}
+let lastT=0;
+function frame(t){
+  if(tab==='tune'||tab==='survey'){
+    if(running&&t>nextA){const a=performance.now();try{measure()}catch(e){console.error(e)}nextA=t+Math.max(90,(performance.now()-a)*2)}
+    if(running||t-lastT>250){lastT=t;drawStrobe();drawZoom();text()}
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---------- клавиатура, крива, форми ----------
+const WK=26;let kx=[];
+function buildKeys(){let x=0,w='',b='';for(let k=0;k<88;k++){if(black(k)){kx[k]=x-8;b+=`<g data-k="${k}"><rect x="${x-8}" y="0" width="16" height="42" rx="2" fill="#1b1310"/><circle cx="${x}" cy="32" r="4"/></g>`}else{kx[k]=x;w+=`<g data-k="${k}"><rect x="${x+.5}" y="0" width="${WK-1}" height="72" rx="3" fill="#f6ecd6"/><circle cx="${x+WK/2}" cy="62" r="4"/>${k%12===3?`<text x="${x+WK/2}" y="90" text-anchor="middle" font-size="13" fill="#d9bfa4">${name(k)}</text>`:''}</g>`;x+=WK}}
+  $('keys').innerHTML=`<svg width="${x+16}" height="94" viewBox="-8 0 ${x+16} 94">${w}${b}</svg>`;
+  $('keys').onclick=e=>{msgHold=0;const g=e.target.closest('[data-k]');if(g)setKey(+g.dataset.k)}}
+function keyState(){
+  document.querySelectorAll('#keys g').forEach(g=>{const k=+g.dataset.k,n=S.notes[k]||{},r=g.querySelector('rect'),c=g.querySelector('circle');r.setAttribute('fill',k===cur?'#e2b45a':black(k)?'#1b1310':'#f6ecd6');c.setAttribute('fill',n.f?'#0d9a76':n.f0?'#b87a3c':'none')});
+  const t=Object.values(S.notes).filter(n=>n.f).length,s=SURVEY.filter(k=>S.notes[k]?.f0).length;
+  put('prog',tab==='survey'?`Прегледани ${s} от ${SURVEY.length}`:`Настроени ${t} от 88. Зелена точка: настроен, кафява: само прегледан.`);
+}
+function ear(){const rows=[[4,5,4,'Голяма терца'],[5,4,3,'Кварта'],[7,3,2,'Квинта'],[12,4,2,'Октава'],[19,3,1,'Дуодецима']];const F=k=>D.etFreq(k,S.a4)*2**(X[k]/1200);
+  $('beats').innerHTML=rows.filter(([d])=>cur+d<88).map(([d,a,b,n])=>{const r=D.beatRate(F(cur),Bs[cur],a,F(cur+d),Bs[cur+d],b);return`<div class="r"><span>${n}</span><span>${name(cur)} – ${name(cur+d)}</span><span>${Math.abs(r)<.1?'почти чиста':Math.abs(r).toFixed(1)+' в сек.'}</span></div>`}).join('')||'<p>Над този клавиш няма достатъчно интервали.</p>'}
+function setKey(k,keep){k=D.clamp(k,0,87);if(k!==cur){cur=k;fromFile=false;hist=[];live=null;done=false;zm=null;bt=null;strobeP=[];rowsN=D.maxPartial(k)>2?(k<16?[4,5,6]:[1,2,3]):[1,2];if(!keep||tab==='survey'){onset=-1;active=false}}
+  recHint();$('note').innerHTML=name(k)+`<small>${BG[k%12]}</small>`;keyState();ear();setLever();const K=$('keys');K.scrollTo({left:kx[k]-K.clientWidth/2+20,behavior:'auto'})}
+const med=()=>{const v=Object.entries(S.notes).filter(([,n])=>n.f0).map(([k,n])=>raw(n.f0,+k)-X[k]);return v.length?D.median(v):null};
+function drawCurve(){
+  const s=$('plot'),w=s.clientWidth,h=s.clientHeight;if(!w)return;const pts=[];for(const k in S.notes){const n=S.notes[k];if(n.f0)pts.push([+k,raw(n.f0,+k),0]);if(n.f)pts.push([+k,raw(n.f,+k),1])}
+  const ys=[...X,...pts.map(p=>p[1])],lo=Math.min(-20,...ys)-5,hi=Math.max(30,...ys)+5,x=k=>38+k/87*(w-50),y=c=>h-26-(c-lo)/(hi-lo)*(h-40),st=hi-lo>140?50:20;let o='';
+  for(let c=Math.ceil(lo/st)*st;c<=hi;c+=st)o+=`<line x1="38" x2="${w-12}" y1="${y(c)}" y2="${y(c)}" stroke="#6b4029" stroke-width="${c?.6:1.6}"/><text x="32" y="${y(c)+4}" text-anchor="end" font-size="13" fill="#d9bfa4">${c?fmt(c,0):0}</text>`;
+  for(let k=3;k<88;k+=12)if(w>420||k%24===3)o+=`<text x="${x(k)}" y="${h-7}" text-anchor="middle" font-size="13" fill="#d9bfa4">${name(k)}</text>`;
+  for(const[k,c,t]of pts)o+=t?`<circle cx="${x(k)}" cy="${y(c)}" r="3.2" fill="#54c9a2"/>`:`<circle cx="${x(k)}" cy="${y(c)}" r="3" fill="none" stroke="#e98a7d" stroke-width="1.5"/>`;
+  o+=`<path d="M${X.map((c,k)=>x(k)+' '+y(c)).join('L')}" fill="none" stroke="#e2b45a" stroke-width="2.5"/>`;s.innerHTML=o;
+  const m=med(),A=$('advice');
+  if(m===null)A.textContent='Още няма преглед, затова линията е по общ модел. Мини през „Преглед“, за да стане крива на твоето пиано.';
+  else{const ab=Math.abs(m).toFixed(0);put('ctitle',Math.abs(m)<3?'Пианото е на височината си':`Пианото е ${ab} цента ${m<0?'под':'над'} целта`);
+    A.textContent=m<-50?'Това е много за старо пиано. По-безопасно е да го настроиш по-ниско: в „Пиано“ има готова височина според сегашното му състояние. За пълно качване първо го покажи на майстор.':m<-10?'Мини първо с „Първо минаване за паднало пиано“ (в „Пиано“), после фино.':m>10?'По-високо е от избраната A4. Можеш да вдигнеш A4 или да отпуснеш струните на две минавания.':'Може направо фина настройка.'}
+  const nt=Object.entries(S.notes).filter(([,n])=>n.f),av=nt.length?nt.reduce((a,[k,n])=>a+Math.abs(raw(n.f,+k)-X[k]),0)/nt.length:null;
+  $('sum').innerHTML=`<div><b>${fmt(X[0])}</b>A0, цел в центове</div><div><b>${fmt(X[87])}</b>C8, цел в центове</div>${av===null?'':`<div><b>${av.toFixed(1)}</b>средна грешка, цента (${nt.length} готови)</div>`}<div style="color:var(--dim)"><span style="color:#e2b45a">Линия</span>: цел. <span style="color:#e98a7d">Кръгче</span>: преди. <span style="color:#54c9a2">Точка</span>: след.</div>`;
+}
+const F=['a4','style','stretch','temper','over','power','cal'];
+function form(){for(const i of F){const e=$(i);if(document.activeElement===e&&e.type==='number')continue;if(e.type==='checkbox')e.checked=S[i];else e.value=S[i]}
+  put('stretchv',S.stretch===0?'Както е изчислено':`${fmt(S.stretch*8,1)} цента към върха, ${fmt(-S.stretch*8,1)} към баса`);put('powerv','×'+S.power.toFixed(1)+(hasScan()?'':'. Без преглед няма издърпване.'));
+  const m=med(),own=m===null?null:Math.round(S.a4*2**(m/1200)*2)/2;put('a4h',own===null?'Стандартът днес е 440. Пиана от началото на 20 век често са правени за 435.':`Сега пианото стои средно на около ${own.toFixed(1)} Hz.`);
+  $('pitches').innerHTML=[440,435,...(own&&own>=380&&own<=450&&own!==440&&own!==435?[own]:[])].map((v,i)=>`<button type="button" data-p="${v}">${v} Hz${i===2?', като сега':''}</button>`).join('')}
+function refresh(){compute();setKey(cur,true);form();drawCurve()}
+function setTab(t){tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));const T=t==='tune'||t==='survey';$('tuner').hidden=!T;for(const i of['curve','piano','help'])$(i).hidden=i!==t;$('ear').hidden=t!=='tune';$('auto').hidden=t==='survey';document.querySelector('.ctl').style.gridTemplateColumns=t==='survey'?'52px 1fr 52px':'';$('start').hidden=running||!T;$('demo').hidden=!demo||!T;live=null;hist=[];done=false;wait=true;msgHold=0;fromFile=false;
+  if(t==='survey'){const n=SURVEY.find(k=>!S.notes[k]?.f0);if(n!==undefined)cur=n}
+  if(T)setKey(cur);if(t==='curve')drawCurve();if(t==='piano')form()}
+function state(){$('lev').hidden=!running||!!demo;$('stop').hidden=!running;$('stop').textContent=demo?'Край на демо':'Спри';$('start').hidden=running||!(tab==='tune'||tab==='survey');$('demo').hidden=!demo||!(tab==='tune'||tab==='survey')}
+$('tabs').onclick=e=>e.target.dataset.t&&setTab(e.target.dataset.t);
+$('mic').onclick=mic;$('try').onclick=startDemo;$('stop').onclick=stop;$('hit').onclick=hit;$('lever').oninput=lever;
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+const step=d=>{msgHold=0;if(tab==='survey'){const a=d>0?SURVEY.find(k=>k>cur):[...SURVEY].reverse().find(k=>k<cur);if(a!==undefined)setKey(a)}else setKey(cur+d)};
+$('auto').onclick=()=>{auto=!auto;$('auto').textContent='Авто: '+(auto?'да':'не');$('auto').setAttribute('aria-pressed',auto)};
+$('ref').onclick=()=>{play(tgtF(cur),Bs[cur],cur,2.5);mute=performance.now()+2900;onset=-1;live=null;if(demo)demo.v=[];say('Звучи целта за '+name(cur)+'. Ако не я чуваш, усили звука и изключи беззвучния режим.');msgHold=mute};
+$('form').onsubmit=e=>e.preventDefault();
+$('form').addEventListener('input',e=>{const i=e.target.id;if(!F.includes(i))return;let v=e.target.type==='checkbox'?e.target.checked:e.target.tagName==='SELECT'?e.target.value:+e.target.value;if(i==='a4'&&!(v>=380&&v<=450))return;if(i==='cal'&&!Number.isFinite(v))return;S[i]=v;
+  if(i==='over'&&v)for(const k in S.notes)delete S.notes[k].f;save();compute();form();keyState();ear()});
+$('pitches').onclick=e=>{const p=e.target.dataset.p;if(p){S.a4=+p;save();compute();form();ear()}};
+$('exp').onclick=()=>{$('io').value=JSON.stringify(S);$('io').select();navigator.clipboard?.writeText($('io').value).then(()=>put('iomsg','Копирано.'),()=>put('iomsg','Данните са в полето. Маркирай и копирай.'))};
+$('imp').onclick=()=>{try{const o=JSON.parse($('io').value);if(!o.notes)throw 0;S=clean(o);save();refresh();put('iomsg','Заредено.')}catch{put('iomsg','Това не прилича на запазени данни.')}};
+const twice=(id,label,fn)=>{let t=0;$(id).onclick=()=>{if(Date.now()-t<4000){t=0;fn();save();refresh();$(id).textContent=label;put('iomsg','Готово.')}else{t=Date.now();$(id).textContent='Сигурен ли си? Натисни пак';setTimeout(()=>$(id).textContent=label,4000)}}};
+twice('clrt','Нулирай настроените',()=>{for(const k in S.notes)delete S.notes[k].f});twice('clr','Изтрий целия преглед',()=>{S.notes={}});
+const ro=new ResizeObserver(()=>{if(tab==='curve')drawCurve()});ro.observe($('plot'));
+try{if(sessionStorage.getItem('mic-asked')){$('err').hidden=false;$('err').textContent='Ако разреши микрофона, натисни „Включи микрофона“ още веднъж.'}}catch{}
+if(inApp){$('err').hidden=false;$('err').textContent='В приложението Claude живият микрофон е блокиран. Тук ползвай „Зареди запис“.'}
+buildKeys();compute();form();setTab(hasScan()?'tune':'survey');requestAnimationFrame(frame);
+}</script></body></html>
